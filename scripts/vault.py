@@ -23,8 +23,6 @@ Built for the "recover content on a fresh account after a ban" scenario:
     --apply performs it; restore auto-creates a pre-restore snapshot for rollback.
 
 All paths are derived at runtime from Path.home(); the distributed source contains no user info.
-
-UI language: English by default. Set CLAUDE_VAULT_LANG=zh (or use a zh* system locale) for Chinese.
 """
 
 from __future__ import annotations
@@ -43,28 +41,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
-
-
-# ----------------------------------------------------------------------------
-# UI language (English default; Chinese on CLAUDE_VAULT_LANG=zh or a zh* locale)
-# ----------------------------------------------------------------------------
-def _detect_lang() -> str:
-    forced = os.environ.get("CLAUDE_VAULT_LANG", "").strip().lower()
-    if forced.startswith("zh"):
-        return "zh"
-    if forced.startswith("en"):
-        return "en"
-    loc = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
-           or os.environ.get("LANG") or "").lower()
-    return "zh" if loc.startswith("zh") else "en"
-
-
-LANG = _detect_lang()
-
-
-def L(en: str, zh: str) -> str:
-    """Return the message in the active UI language."""
-    return zh if LANG == "zh" else en
 
 
 # ----------------------------------------------------------------------------
@@ -263,29 +239,27 @@ def open_archive_for_read(archive: Path) -> Tuple[tarfile.TarFile, Optional[subp
 # ----------------------------------------------------------------------------
 def cmd_backup(args: argparse.Namespace) -> int:
     if not CLAUDE_DIR.is_dir():
-        log(L(f"Claude directory not found: {CLAUDE_DIR}", f"找不到 Claude 目录：{CLAUDE_DIR}"))
+        log(f"Claude directory not found: {CLAUDE_DIR}")
         return 1
     if args.keep < 1:
-        log(L("--keep must be >= 1.", "--keep 必须 >= 1。"))
+        log("--keep must be >= 1.")
         return 1
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     use_zstd = (not args.gzip) and have("zstd")
     ext = "tar.zst" if use_zstd else "tar.gz"
     out = SNAP_DIR / f"claude-vault-{ts()}.{ext}"
-    cred_note = "" if args.include_credentials else L(" (credentials excluded)", "（不含登录凭证）")
-    log(L(f"Backing up {CLAUDE_DIR}  ->  {out}{cred_note}",
-          f"开始备份 {CLAUDE_DIR}  →  {out}{cred_note}"))
+    cred_note = "" if args.include_credentials else " (credentials excluded)"
+    log(f"Backing up {CLAUDE_DIR}  ->  {out}{cred_note}")
     t0 = time.time()
     create_archive(CLAUDE_DIR, out, use_zstd, args.include_credentials)
     size = out.stat().st_size
-    log(L(f"Done {human_size(size)} in {time.time()-t0:.1f}s",
-          f"完成 {human_size(size)}，用时 {time.time()-t0:.1f}s"))
+    log(f"Done {human_size(size)} in {time.time()-t0:.1f}s")
 
     # Rotate: keep newest N
     snaps = sorted(SNAP_DIR.glob("claude-vault-*.tar.*"),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     for old in snaps[args.keep:]:
-        log(L(f"Rotated out old snapshot: {old.name}", f"滚动删除旧快照：{old.name}"))
+        log(f"Rotated out old snapshot: {old.name}")
         old.unlink(missing_ok=True)
     return 0
 
@@ -319,14 +293,13 @@ def cmd_rehome(args: argparse.Namespace) -> int:
     projects = CLAUDE_DIR / "projects"
     rows, no_cwd, conflict = plan_rehome(projects)
     moves = [r for r in rows if r[0] == "MOVE"]
-    log(L(f"Scanning {projects}", f"扫描 {projects}"))
-    log(L(f"  to re-home {len(moves)}, name-clash skipped {conflict}, no-cwd skipped {no_cwd}",
-          f"  待归位 {len(moves)}，重名跳过 {conflict}，无 cwd 跳过 {no_cwd}"))
+    log(f"Scanning {projects}")
+    log(f"  to re-home {len(moves)}, name-clash skipped {conflict}, no-cwd skipped {no_cwd}")
     for action, src, dst, cwd in rows[:40]:
         print(f"  [{action}] {Path(src).parent.name}/{Path(src).name}"
               f"  ->  {Path(dst).parent.name}/  (cwd={cwd})")
     if len(rows) > 40:
-        print(L(f"  ... {len(rows)-40} more in manifest", f"  …… 其余 {len(rows)-40} 条见 manifest"))
+        print(f"  ... {len(rows)-40} more in manifest")
 
     mf = write_manifest("rehome", {
         "mode": "APPLY" if args.apply else "DRY-RUN",
@@ -336,8 +309,7 @@ def cmd_rehome(args: argparse.Namespace) -> int:
     log(f"manifest: {mf}")
 
     if not args.apply:
-        log(L("Dry-run — nothing changed. Re-run with --apply once the plan looks right.",
-              "这是 dry-run，未改动任何文件。确认无误后加 --apply 执行。"))
+        log("Dry-run — nothing changed. Re-run with --apply once the plan looks right.")
         return 0
     done = 0
     for action, src, dst, _ in rows:
@@ -346,7 +318,7 @@ def cmd_rehome(args: argparse.Namespace) -> int:
         Path(dst).parent.mkdir(parents=True, exist_ok=True)
         shutil.move(src, dst)
         done += 1
-    log(L(f"Re-homed {done} session files.", f"已归位 {done} 个会话文件。"))
+    log(f"Re-homed {done} session files.")
     return 0
 
 
@@ -382,9 +354,9 @@ def merge_claude_json(backup_json: Path, target_json: Path, apply: bool,
     try:
         bj = json.loads(backup_json.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return [L("skip .claude.json (unparseable in backup)", "跳过 .claude.json（备份内不可解析）")]
+        return ["skip .claude.json (unparseable in backup)"]
     if not isinstance(bj, dict):
-        return [L("skip .claude.json (not an object)", "跳过 .claude.json（不是对象）")]
+        return ["skip .claude.json (not an object)"]
     tj = {}
     target_exists = target_json.exists()
     if target_exists:
@@ -400,31 +372,26 @@ def merge_claude_json(backup_json: Path, target_json: Path, apply: bool,
     additive = target_exists and mode == "content" and not overwrite
     if additive:
         merged = {**bj, **tj}   # target wins on every conflict; backup only fills gaps
-        notes.append(L("content mode: kept all existing .claude.json keys, filled only missing ones",
-                       "content 模式：保留目标机 .claude.json 全部已有键，仅补缺失键"))
+        notes.append("content mode: kept all existing .claude.json keys, filled only missing ones")
     else:
         merged = dict(bj)
         if target_exists:
-            notes.append(L("full/overwrite mode: backup .claude.json wins (account identity kept from target)",
-                           "full/overwrite 模式：以备份为准（账号身份仍取自目标机）"))
+            notes.append("full/overwrite mode: backup .claude.json wins (account identity kept from target)")
     # Account identity always comes from the target machine, never the backup.
     for k in ACCOUNT_KEYS:
         if k in tj:
             merged[k] = tj[k]
     if not any(k in tj for k in ACCOUNT_KEYS):
-        notes.append(L("WARNING: target .claude.json has no account identity — sign in to the new account first",
-                       "警告：目标机 .claude.json 无账号身份字段 —— 请先登录新账号再恢复"))
+        notes.append("WARNING: target .claude.json has no account identity — sign in to the new account first")
     if apply:
         if target_exists:
             bak = target_json.with_suffix(f".json.pre-vault-{ts()}")
             shutil.copy2(target_json, bak)
-            notes.append(L(f"backed up existing .claude.json as {bak.name}",
-                           f"原 .claude.json 备份为 {bak.name}"))
+            notes.append(f"backed up existing .claude.json as {bak.name}")
         target_json.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
-        notes.append(L("wrote .claude.json", "已写入 .claude.json"))
+        notes.append("wrote .claude.json")
     else:
-        notes.append(L("[dry-run] would write .claude.json (account identity protected)",
-                       "[dry-run] 将写入 .claude.json（账号身份受保护）"))
+        notes.append("[dry-run] would write .claude.json (account identity protected)")
     return notes
 
 
@@ -434,25 +401,22 @@ def cmd_restore(args: argparse.Namespace) -> int:
         snaps = sorted(SNAP_DIR.glob("claude-vault-*.tar.*"),
                        key=lambda p: p.stat().st_mtime, reverse=True)
         if not snaps:
-            log(L(f"No snapshot found in {SNAP_DIR}. Use: restore <archive-path>.",
-                  f"在 {SNAP_DIR} 找不到任何快照。请用 restore <归档路径>。"))
+            log(f"No snapshot found in {SNAP_DIR}. Use: restore <archive-path>.")
             return 1
         archive = snaps[0]
     else:
         archive = Path(args.archive).expanduser()
     if not archive.exists():
-        log(L(f"Archive not found: {archive}", f"归档不存在：{archive}"))
+        log(f"Archive not found: {archive}")
         return 1
     mode_tag = "APPLY" if args.apply else "DRY-RUN"
-    log(L(f"Restoring from {archive.name}  mode={args.mode}  {mode_tag}",
-          f"准备从归档恢复：{archive.name}  模式={args.mode}  {mode_tag}"))
+    log(f"Restoring from {archive.name}  mode={args.mode}  {mode_tag}")
 
     # 2) pre-restore safety snapshot (only when applying)
     if args.apply and not args.no_safety and CLAUDE_DIR.is_dir():
         SNAP_DIR.mkdir(parents=True, exist_ok=True)
         safety = SNAP_DIR / f"pre-restore-{ts()}.tar.gz"
-        log(L(f"Creating pre-restore snapshot first: {safety.name}",
-              f"先生成恢复前快照：{safety.name}"))
+        log(f"Creating pre-restore snapshot first: {safety.name}")
         create_archive(CLAUDE_DIR, safety, use_zstd=False, include_credentials=False)
 
     # 3) extract to a temp dir
@@ -487,10 +451,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     new_home = args.new_home or str(HOME)
     remap = bool(old_home) and old_home != new_home and not args.no_remap
     if old_home:
-        log(L(f"Detected old-machine home prefix: {old_home}",
-              f"检测到旧机 home 前缀：{old_home}"))
-    log(L(f"This machine home: {new_home}  ->  {'remap ON' if remap else 'no remap'}",
-          f"本机 home：{new_home}  ->  {'启用重映射' if remap else '不重映射'}"))
+        log(f"Detected old-machine home prefix: {old_home}")
+    log(f"This machine home: {new_home}  ->  {'remap ON' if remap else 'no remap'}")
 
     # 5) walk archive contents, decide each file's destination
     if args.apply:  # dry-run must not create the target config directory
@@ -540,11 +502,9 @@ def cmd_restore(args: argparse.Namespace) -> int:
     # 7) manifest + wrap up
     new_sessions = sum(1 for r in rows if r[0] == "SESSION")
     skip_sessions = sum(1 for r in rows if r[0] == "SESSION-SKIP")
-    log(L(f"Sessions: {new_sessions} new, {skip_sessions} already present skipped (scanned {sessions})",
-          f"会话：新增 {new_sessions}，已存在跳过 {skip_sessions}（共扫描 {sessions}）"))
+    log(f"Sessions: {new_sessions} new, {skip_sessions} already present skipped (scanned {sessions})")
     if remap:
-        log(L(f"Remap: rewrote cwd in {field_changes} session field(s)",
-              f"重映射：改写了 {field_changes} 处会话 cwd 字段"))
+        log(f"Remap: rewrote cwd in {field_changes} session field(s)")
     mf = write_manifest("restore", {
         "archive": str(archive), "mode": args.mode,
         "apply": str(args.apply), "remap": str(remap),
@@ -556,11 +516,9 @@ def cmd_restore(args: argparse.Namespace) -> int:
     shutil.rmtree(tmp, ignore_errors=True)
 
     if not args.apply:
-        log(L("Dry-run — ~/.claude not touched. Re-run with --apply after checking the manifest.",
-              "这是 dry-run，未改动 ~/.claude。确认 manifest 无误后加 --apply 执行。"))
+        log("Dry-run — ~/.claude not touched. Re-run with --apply after checking the manifest.")
     else:
-        log(L("Restore complete. Restart Claude Code; `claude --resume` should list your history.",
-              "恢复完成。重启 Claude Code，用 `claude --resume` 应能看到历史对话。"))
+        log("Restore complete. Restart Claude Code; `claude --resume` should list your history.")
     return 0
 
 
@@ -652,30 +610,26 @@ def scheduler_installed() -> Optional[str]:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    exists = L("exists", "存在") if CLAUDE_DIR.is_dir() else L("missing", "不存在")
-    print(L(f"Claude dir     : {CLAUDE_DIR}  ({exists})",
-            f"Claude 目录   : {CLAUDE_DIR}  ({exists})"))
-    print(L(f"Vault dir      : {VAULT_DIR}", f"Vault 目录    : {VAULT_DIR}"))
+    exists = "exists" if CLAUDE_DIR.is_dir() else "missing"
+    print(f"Claude dir     : {CLAUDE_DIR}  ({exists})")
+    print(f"Vault dir      : {VAULT_DIR}")
     snaps = sorted(SNAP_DIR.glob("claude-vault-*.tar.*"),
                    key=lambda p: p.stat().st_mtime, reverse=True) if SNAP_DIR.is_dir() else []
     total = sum(p.stat().st_size for p in snaps)
-    print(L(f"Snapshots      : {len(snaps)}  total {human_size(total)}",
-            f"快照数量      : {len(snaps)}  合计 {human_size(total)}"))
+    print(f"Snapshots      : {len(snaps)}  total {human_size(total)}")
     if snaps:
         newest = snaps[0]
         age_h = (time.time() - newest.stat().st_mtime) / 3600
-        print(L(f"Latest snapshot: {newest.name}  ({human_size(newest.stat().st_size)}, {age_h:.1f}h ago)",
-                f"最新快照      : {newest.name}  ({human_size(newest.stat().st_size)}, {age_h:.1f}h 前)"))
+        print(f"Latest snapshot: {newest.name}  ({human_size(newest.stat().st_size)}, {age_h:.1f}h ago)")
     sched = scheduler_installed()
-    sched_txt = (L("installed -> ", "已安装 → ") + sched) if sched else \
-        L("not installed (run `schedule` to enable)", "未安装（运行 schedule 开启）")
-    print(L(f"Auto-backup    : {sched_txt}", f"自动备份      : {sched_txt}"))
+    sched_txt = ("installed -> " + sched) if sched else \
+        "not installed (run `schedule` to enable)"
+    print(f"Auto-backup    : {sched_txt}")
     if CLAUDE_DIR.is_dir():
         proj = CLAUDE_DIR / "projects"
         nproj = sum(1 for _ in proj.iterdir()) if proj.is_dir() else 0
         nsess = sum(1 for _ in iter_session_files(proj))
-        print(L(f"Sessions       : {nsess} conversations across {nproj} project dirs",
-                f"本机会话      : {nsess} 个对话，分布在 {nproj} 个项目目录"))
+        print(f"Sessions       : {nsess} conversations across {nproj} project dirs")
     return 0
 
 
@@ -689,8 +643,7 @@ def cmd_schedule(args: argparse.Namespace) -> int:
         if not (0 <= hh <= 23 and 0 <= mm <= 59):
             raise ValueError
     except (ValueError, TypeError):
-        log(L(f"Invalid --time '{args.time}', expected HH:MM (00:00-23:59).",
-              f"--time '{args.time}' 不合法，应为 HH:MM（00:00-23:59）。"))
+        log(f"Invalid --time '{args.time}', expected HH:MM (00:00-23:59).")
         return 1
     py = sys.executable
     script = str(Path(__file__).resolve())
@@ -700,15 +653,14 @@ def cmd_schedule(args: argparse.Namespace) -> int:
             plist = HOME / "Library" / "LaunchAgents" / f"{SCHED_LABEL}.plist"
             subprocess.run(["launchctl", "unload", str(plist)], check=False)
             plist.unlink(missing_ok=True)
-            log(L("Uninstalled launchd auto-backup.", "已卸载 launchd 自动备份。"))
+            log("Uninstalled launchd auto-backup.")
         elif sysname == "Linux":
             cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
             kept = "".join(l for l in cur.splitlines(keepends=True) if SCHED_LABEL not in l)
             subprocess.run(["crontab", "-"], input=kept, text=True)
-            log(L("Removed auto-backup from crontab.", "已从 crontab 移除自动备份。"))
+            log("Removed auto-backup from crontab.")
         else:
-            print(L(f"On Windows, delete the task manually: schtasks /delete /tn {SCHED_LABEL} /f",
-                    f"Windows 请手动删除计划任务：schtasks /delete /tn {SCHED_LABEL} /f"))
+            print(f"On Windows, delete the task manually: schtasks /delete /tn {SCHED_LABEL} /f")
         return 0
 
     if sysname == "Darwin":
@@ -729,18 +681,15 @@ def cmd_schedule(args: argparse.Namespace) -> int:
 """, encoding="utf-8")
         subprocess.run(["launchctl", "unload", str(plist)], check=False)
         subprocess.run(["launchctl", "load", str(plist)], check=False)
-        log(L(f"Installed launchd auto-backup, daily at {args.time}: {plist}",
-              f"已安装 launchd 自动备份，每天 {args.time} 运行：{plist}"))
+        log(f"Installed launchd auto-backup, daily at {args.time}: {plist}")
     elif sysname == "Linux":
         cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
         cur = "".join(l for l in cur.splitlines(keepends=True) if SCHED_LABEL not in l)
         cron_line = f'{mm} {hh} * * * "{py}" "{script}" backup  # {SCHED_LABEL}\n'
         subprocess.run(["crontab", "-"], input=cur + cron_line, text=True)
-        log(L(f"Wrote crontab entry, daily auto-backup at {args.time}.",
-              f"已写入 crontab，每天 {args.time} 运行自动备份。"))
+        log(f"Wrote crontab entry, daily auto-backup at {args.time}.")
     else:
-        print(L("On Windows, run in an elevated PowerShell (daily auto-backup):",
-                "Windows 请在管理员 PowerShell 执行（每日自动备份）："))
+        print("On Windows, run in an elevated PowerShell (daily auto-backup):")
         print(f'  schtasks /create /tn {SCHED_LABEL} /tr "\\"{py}\\" \\"{script}\\" backup" '
               f"/sc daily /st {args.time}")
     return 0
@@ -752,64 +701,53 @@ def cmd_schedule(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="vault.py",
-        description=L("Back up / recover Claude Code account data and re-home sessions "
+        description="Back up / recover Claude Code account data and re-home sessions "
                       "(cross-platform, stdlib only).",
-                      "Claude Code 账号内容备份 / 封号恢复 / 会话重映射（跨平台，纯标准库）。"),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    b = sub.add_parser("backup", help=L("snapshot ~/.claude", "把 ~/.claude 打包成快照"))
+    b = sub.add_parser("backup", help="snapshot ~/.claude")
     b.add_argument("--keep", type=int, default=14,
-                   help=L("rolling snapshots to keep (default 14)", "滚动保留份数（默认 14）"))
+                   help="rolling snapshots to keep (default 14)")
     b.add_argument("--gzip", action="store_true",
-                   help=L("force gzip (default uses zstd if available)",
-                          "强制用 gzip（默认有 zstd 则用 zstd）"))
+                   help="force gzip (default uses zstd if available)")
     b.add_argument("--include-credentials", action="store_true",
-                   help=L("only for same-account same-user machine moves: include .credentials.json",
-                          "同账号同用户换机时才需要：连同 .credentials.json 一起打包"))
+                   help="only for same-account same-user machine moves: include .credentials.json")
     b.set_defaults(func=cmd_backup)
 
     r = sub.add_parser("restore",
-                       help=L("restore from a snapshot (dry-run + new-login protection by default)",
-                              "从快照一键恢复（默认 dry-run + 保护新号登录）"))
+                       help="restore from a snapshot (dry-run + new-login protection by default)")
     r.add_argument("archive", nargs="?", default="latest",
-                   help=L("archive path, or 'latest' (newest in the vault)",
-                          "归档路径，或 latest（取 vault 里最新一份）"))
+                   help="archive path, or 'latest' (newest in the vault)")
     r.add_argument("--apply", action="store_true",
-                   help=L("actually perform it (default only prints a dry-run plan)",
-                          "真正执行（默认仅 dry-run 打印计划）"))
+                   help="actually perform it (default only prints a dry-run plan)")
     r.add_argument("--mode", choices=["content", "full"], default="content",
-                   help=L("content=add content without touching existing settings (default); "
-                          "full=overwrite everything",
-                          "content=只补内容不动现有设置(默认)；full=整体覆盖"))
+                   help="content=add content without touching existing settings (default); "
+                          "full=overwrite everything")
     r.add_argument("--overwrite", action="store_true",
-                   help=L("in content mode, also overwrite existing config files",
-                          "content 模式下也覆盖已存在的配置文件"))
+                   help="in content mode, also overwrite existing config files")
     r.add_argument("--no-safety", action="store_true",
-                   help=L("skip the pre-restore snapshot", "跳过恢复前安全快照"))
+                   help="skip the pre-restore snapshot")
     r.add_argument("--no-remap", action="store_true",
-                   help=L("do not remap the home path", "不做 home 路径重映射"))
-    r.add_argument("--old-home", help=L("old machine home prefix, e.g. /Users/old",
-                                        "手动指定旧机 home 前缀，如 /Users/old"))
-    r.add_argument("--new-home", help=L("new machine home prefix (default: current HOME)",
-                                        "手动指定新机 home 前缀（默认当前 HOME）"))
+                   help="do not remap the home path")
+    r.add_argument("--old-home", help="old machine home prefix, e.g. /Users/old")
+    r.add_argument("--new-home", help="new machine home prefix (default: current HOME)")
     r.set_defaults(func=cmd_restore)
 
     h = sub.add_parser("rehome",
-                       help=L("re-file mislocated sessions by their real cwd (dry-run by default)",
-                              "按会话真实 cwd 把本机错位的对话归位（默认 dry-run）"))
+                       help="re-file mislocated sessions by their real cwd (dry-run by default)")
     h.add_argument("--apply", action="store_true",
-                   help=L("actually move files (default dry-run only)", "真正执行移动（默认仅 dry-run）"))
+                   help="actually move files (default dry-run only)")
     h.set_defaults(func=cmd_rehome)
 
-    s = sub.add_parser("status", help=L("show snapshot & auto-backup status", "查看快照与自动备份状态"))
+    s = sub.add_parser("status", help="show snapshot & auto-backup status")
     s.set_defaults(func=cmd_status)
 
-    sc = sub.add_parser("schedule", help=L("install/remove daily auto-backup", "安装/卸载每日自动备份"))
+    sc = sub.add_parser("schedule", help="install/remove daily auto-backup")
     sc.add_argument("--time", default="03:00",
-                    help=L("daily run time HH:MM (default 03:00)", "每日运行时间 HH:MM（默认 03:00）"))
+                    help="daily run time HH:MM (default 03:00)")
     sc.add_argument("--uninstall", action="store_true",
-                    help=L("remove the auto-backup", "卸载自动备份"))
+                    help="remove the auto-backup")
     sc.set_defaults(func=cmd_schedule)
     return p
 
@@ -819,10 +757,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         return args.func(args)
     except KeyboardInterrupt:
-        log(L("Interrupted.", "已中断。"))
+        log("Interrupted.")
         return 130
     except Exception as exc:  # noqa: BLE001
-        log(L(f"Error: {exc}", f"出错：{exc}"))
+        log(f"Error: {exc}")
         return 1
 
 

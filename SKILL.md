@@ -1,25 +1,23 @@
 ---
 name: claude-vault
 description: >-
-  Back up Claude Code account data and restore it after a ban, machine move, or account switch.
+  Back up Claude Code account data and migrate it across machines and accounts.
   Use when the user wants to: back up ~/.claude; migrate conversation history, CLAUDE.md, skills,
-  settings, and memory to a new machine or new account; recover everything on a fresh account after
-  a ban; or when `claude --resume` can't find / is missing past conversations (often because moving
-  machines or non-ASCII / CJK project paths cause project-directory slug collisions). 备份 Claude Code
-  账号内容并在封号 / 换机 / 换号后一键恢复；当用户想备份 ~/.claude、迁移到新机器或新账号、账号被封后找回
-  历史对话、或 `claude --resume` 看不到 / 找不到以前的会话（常因中文路径导致目录 slug 碰撞、或换机后路径变了）
-  时使用。Cross-platform (macOS / Linux / Windows), Python stdlib only.
+  settings, and memory to a new machine or new account; or when `claude --resume` can't find /
+  is missing past conversations (often because moving machines or non-ASCII / CJK project paths
+  cause project-directory slug collisions).
+  Cross-platform (macOS / Linux / Windows), Python stdlib only.
 ---
 
 # claude-vault — back up, recover, and re-home Claude Code account data
 
 A cross-platform, zero-dependency tool that snapshots Claude Code's `~/.claude` and safely restores
-conversation history and config to a new environment after an **account ban, machine move, or account switch**.
+conversation history and config to a new environment on a **machine move or account migration**.
 
 ## When to use
 
 - "Back up my Claude account / my conversations"
-- "My account got banned — how do I move my old content to a new account?"
+- "I'm moving to a new account — how do I bring my history and config along?"
 - "I switched computers, how do I migrate my conversation history?"
 - "`claude --resume` can't find / no longer shows my past sessions"
 - "Set up a daily automatic backup of Claude"
@@ -35,9 +33,8 @@ python3 scripts/vault.py status        # current snapshots + auto-backup status
 ```
 
 > Symlink the repo into `~/.claude/skills/` to use it as a skill in any session; the script itself runs from anywhere.
-> UI language follows the system locale (English default, Chinese on a `zh*` locale); override with `CLAUDE_VAULT_LANG=en|zh`.
 
-## Ban / machine recovery: three steps
+## Machine / account migration: three steps
 
 After the new account is signed in to Claude Code:
 
@@ -53,7 +50,7 @@ python3 scripts/vault.py restore /path/to/claude-vault-XXXX.tar.zst --apply
 
 Restore automatically:
 - **Protects the new login** — does not write `.credentials.json`, and keeps the new machine's account
-  fields in `.claude.json` (`oauthAccount` / `userID`), so it won't break the new login or re-link the banned account.
+  fields in `.claude.json` (`oauthAccount` / `userID`), so it won't break the new login or re-link the old account.
 - **Remaps across machines** — after moving machine / username, it recomputes each session's project-dir
   slug from the real `cwd` recorded inside the session, rewriting that `cwd` when needed so `claude --resume` finds it.
 - **Is reversible** — auto-creates a "pre-restore snapshot" before applying.
@@ -93,7 +90,7 @@ python3 scripts/vault.py rehome --apply    # apply after review
 - `restore --apply` snapshots the current `~/.claude` first, so it's reversible.
 - Backup and restore **never touch login credentials by default**; only `backup --include-credentials` (same account, same user, just a new machine) includes them.
 - Every change is written to a manifest under `~/.claude-vault/manifests/` for line-by-line auditing.
-- **Migrates content, not access**: this moves content/account-state files to a new account/machine; it does NOT restore access to a banned account (sign in with a working account first). Snapshots contain your data — keep the `.tar.*` files private.
+- **Migrates content, not access**: this moves content/account-state files to a new account/machine; it does NOT restore access to an account you can't sign into (sign in with a working account first). Snapshots contain your data — keep the `.tar.*` files private.
 
 ## How it works, in one line
 

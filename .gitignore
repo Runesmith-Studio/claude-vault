@@ -9,7 +9,7 @@ venv/
 .DS_Store
 Thumbs.db
 
-# 本工具运行时产物（绝不入库：可能含真实路径 / 账号信息）
+# Runtime artifacts (never commit: may contain real paths / account info)
 *.tar.zst
 *.tar.gz
 *.tgz
@@ -17,3 +17,14 @@ snapshots/
 manifests/
 *.log
 .claude-vault/
+
+# Secrets — never commit
+.env
+.env.*
+*.key
+*.pem
+*.p12
+credentials.json
+.credentials.json
+*.cookie
+*.cookie*
